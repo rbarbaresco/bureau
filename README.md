@@ -346,7 +346,7 @@ A child is merged when `gh pr view` says so for the PR link in its `pr.md`; the 
 | `.claude/skills/work` | `/work`: intake, overview, workflow choice, the run loop |
 | `.claude/skills/approve` | `/approve`: continues after the hook has recorded your approval |
 | `.claude/skills/archive` | `/archive`: runs `scripts/archive.py` on a done card |
-| `.claude/skills/consult` | Ask a persona a question about the current card |
+| `.claude/skills/consult` | Ask a persona a question about the current card, or a standalone one with no card |
 | `.claude/skills/issue` | Draft a GitHub issue in the repo's house style, file it after you approve |
 | `.claude/skills/tune-voice` | `/tune-voice`: create or refine `voice.md` from your sources and answers |
 | `.claude/skills/setup-bureau` | `/setup-bureau`: shows the questionnaire the hook printed |
