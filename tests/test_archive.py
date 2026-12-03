@@ -92,11 +92,15 @@ class ArchiveTest(unittest.TestCase):
         d = self.card("A-2")
         open(os.path.join(d, "worktrees", "clone", "new.txt"), "w").close()
         self.refused(d)
-        d = self.card("A-3", push=False)
-        self.refused(d)
         d = self.card("A-4")
         git("-C", os.path.join(d, "worktrees", "clone"), "commit", "-q", "--allow-empty", "-m", "ahead")
         self.refused(d)
+
+    def test_archives_a_branch_pushed_to_a_pr_branch_without_upstream(self):
+        d = self.card("A-3", push=False)
+        git("-C", os.path.join(d, "worktrees", "clone"), "push", "-q", "origin", "bureau/A-3:pr-116")  # no -u, like a pr-review card's push
+        dest = self.run_archive(d)
+        self.assertEqual(dest, os.path.join(self.desk, ".archive", "A-3"))
 
     def test_force_archives_dirty_and_unpushed_but_keeps_the_branch(self):
         d = self.card("A-5", push=False)
