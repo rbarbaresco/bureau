@@ -2,8 +2,8 @@
 """Move a finished card out of desk/ into desk/.archive/ and remove its worktrees.
 
 Usage: archive.py <card-dir> [--force]
-Refuses, moving nothing, unless the card is directly under desk/, `done` (a parent card: every child card done too, their worktrees removed with it), not held by another live
-session, not already archived, and every worktree is clean with its branch pushed. Local branches are kept.
+Refuses, moving nothing, unless the card is directly under desk/, `done` (a parent card: every child card done too, their worktrees removed with it) or closed before its workflow
+started (no `state.json`; a corrupt one is refused), not held by another live session, not already archived, and every worktree is clean with its branch pushed. Local branches are kept.
 A dirty or unpushed worktree is refused with a list of what would be lost; --force archives anyway
 (uncommitted changes are discarded, unpushed commits stay on the local branch). The caller confirms with the human first.
 Ignored files in a worktree (a local .env) are deleted with it. Worktrees go first, so a failure
@@ -33,7 +33,9 @@ def archive(card, desk=sessions.DESK, force=False):
     try:
         with open(os.path.join(card, "state.json")) as f:
             current = json.load(f).get("current")
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError:  # closed before its workflow started: no step to be done at
+        current = "done"
+    except json.JSONDecodeError:
         sys.exit(f"{cid}: no readable state.json; only a done card can be archived.")
     if current != "done":
         sys.exit(f"{cid} is at step '{current}', not done; only a done card can be archived.")
