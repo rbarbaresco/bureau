@@ -65,9 +65,9 @@ def archive(card, desk=sessions.DESK, force=False):
             sys.exit(f"{wt} is not a git worktree.")
         if git(wt, "status", "--porcelain").stdout.strip():
             lost.append(f"{wt}: uncommitted changes would be discarded")
-        ahead = git(wt, "rev-list", "--count", "@{u}..HEAD")
-        if ahead.returncode or ahead.stdout.strip() != "0":
-            lost.append(f"{wt}: branch is not fully pushed (no upstream, or commits ahead of it); the commits stay on the local branch")
+        pushed = git(wt, "branch", "-r", "--contains", "HEAD")
+        if pushed.returncode or not pushed.stdout.strip():
+            lost.append(f"{wt}: branch is not fully pushed (HEAD is not on any remote branch); the commits stay on the local branch")
     if lost and not force:
         sys.exit("\n".join(lost) + "\nPush or commit first, or re-run with --force to archive anyway.")
     for wt in trees:
