@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,8 @@ STEPS = [{"id": "fix", "gate": "approve", "writes_code": True}, {"id": "reply", 
 # `pr comment` first fails $FAILS times with $ERR on stderr, counting every call in $T/n
 FAKE_GH = """#!/bin/sh
 case "$1 $2" in
-  "pr view") echo 7 ;;
+  "pr view") case "$3" in bureau/*) echo "no pull requests found for branch $3" >&2; exit 1 ;; esac
+     echo '{"number": 7, "headRefName": "feat/x", "isCrossRepository": false}' ;;
   "repo view") echo o/r ;;
   "pr comment") n=$(cat "$T/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$T/n"
      if [ "$n" -lt "${FAILS:-0}" ]; then echo "$ERR" >&2; exit 1; fi
@@ -83,6 +85,42 @@ class ReplyTest(unittest.TestCase):
         self.assertIn("api repos/o/r/pulls/7/comments/11/replies -f body=Fixed in abc", self.calls())
         self.assertIn("pr comment 7 --repo o/r --body-file -\nThanks all", self.calls())
         self.assertNotIn("resolve", self.calls())
+
+    def test_pushes_the_card_branch_to_the_pr_head_branch(self):
+        # a card working on an existing PR: the worktree sits on the card's own branch, the PR linked in card.md
+        self.card = os.path.join(self.tmp, "desk", "bureau-42")
+        write(os.path.join(self.card, "state.json"),
+              json.dumps({"card": "bureau-42", "current": "reply", "awaiting": "reply", "steps": STEPS}))
+        write(os.path.join(self.card, "card.md"), "# t\n\nSource: https://github.com/o/r/pull/7\n")
+        self.approve(reply=True)
+        write(os.path.join(self.card, "reply.json"), json.dumps([{"in_reply_to": None, "body": "Ship it"}]))
+        wt = subprocess.run([sys.executable, WORKTREE, self.card, "clone", "--repos", os.path.join(self.tmp, "repos.yaml")],
+                            check=True, capture_output=True, text=True).stdout.splitlines()[-1]
+        write(os.path.join(wt, "onto.py"), "x\n")
+        git(wt, "add", "-A")
+        git(wt, "commit", "-qm", "onto pr")
+        r = self.run_reply()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("onto pr", git(self.origin, "log", "--format=%s", "feat/x"))  # the head branch got the commit
+        self.assertIn("pr comment 7 --repo o/r --body-file -\nShip it", self.calls())
+
+    def test_refused_push_shows_the_full_stderr(self):
+        # a refused push (a pre-push hook) reports every line of stderr, not just git's last one
+        bin2 = os.path.join(self.tmp, "bin2")
+        write(os.path.join(bin2, "git"), f"""#!/bin/sh
+case "$*" in *" push"*)
+  echo "remote: pre-push hook: make sync" >&2
+  echo "error: failed to push some refs to 'origin'" >&2
+  exit 1 ;;
+esac
+exec {shutil.which("git")} "$@"
+""")
+        os.chmod(os.path.join(bin2, "git"), 0o755)
+        r = self.run_reply(PATH=bin2 + os.pathsep + self.bin + os.pathsep + os.environ["PATH"])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("pre-push hook: make sync", r.stderr)
+        self.assertIn("failed to push some refs", r.stderr)
+        self.assertEqual(self.calls(), "")
 
     def test_rerun_skips_posted_replies(self):
         self.run_reply()
