@@ -27,11 +27,12 @@ class ArchiveTest(unittest.TestCase):
         git("-C", self.clone, "remote", "add", "origin", remote)
         self.desk = os.path.join(self.tmp, "desk")
 
-    def card(self, cid="A-1", current="done", worktree=True, push=True):
+    def card(self, cid="A-1", current="done", worktree=True, push=True, state=True):
         d = os.path.join(self.desk, cid)
         os.makedirs(d)
-        with open(os.path.join(d, "state.json"), "w") as f:
-            json.dump({"current": current}, f)
+        if state:
+            with open(os.path.join(d, "state.json"), "w") as f:
+                json.dump({"current": current}, f)
         if worktree:
             wt = os.path.join(d, "worktrees", "clone")
             git("-C", self.clone, "worktree", "add", "-q", "-b", "bureau/" + cid, wt, "main")
@@ -69,10 +70,23 @@ class ArchiveTest(unittest.TestCase):
         self.run_archive(self.card(worktree=False))
         self.assertTrue(os.path.isdir(os.path.join(self.desk, ".archive", "A-1")))
 
-    def test_refuses_not_done_and_no_state(self):
+    def test_refuses_not_done_and_corrupt_state(self):
         self.refused(self.card(current="build"))
-        os.makedirs(os.path.join(self.desk, "B-1"))
-        self.refused(os.path.join(self.desk, "B-1"))
+        d = os.path.join(self.desk, "B-2")
+        os.makedirs(d)
+        with open(os.path.join(d, "state.json"), "w") as f:
+            f.write("{")
+        self.refused(d)
+
+    def test_archives_card_with_no_state_json(self):
+        d = os.path.join(self.desk, "B-1")
+        os.makedirs(d)
+        dest = self.run_archive(d)
+        self.assertFalse(os.path.exists(d))
+        self.assertTrue(os.path.isdir(dest))
+
+    def test_refuses_no_state_card_held_by_another_live_session(self):
+        self.refused(self.claimed(me=1, state=False))
 
     def test_refuses_dirty_and_unpushed(self):
         d = self.card("A-2")
@@ -170,9 +184,9 @@ class ArchiveTest(unittest.TestCase):
         open(os.path.join(c, "worktrees", "clone", "f"), "w").close()
         self.refused(d, "A-1-1")
 
-    def claimed(self, me):
+    def claimed(self, me, state=True):
         """A card claimed by a live process (the test runner's parent); `me` is the pid the script sees as its claude."""
-        d = self.card(worktree=False)
+        d = self.card(worktree=False, state=state)
         with open(os.path.join(d, "sessions.jsonl"), "w") as f:
             f.write(json.dumps({"event": "claim", "session": "s", "pid": os.getppid()}) + "\n")
         from archive import sessions
