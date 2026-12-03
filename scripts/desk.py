@@ -11,7 +11,8 @@ Usage: desk.py init <card-dir> '<steps-json>'
 
 finish: current step is done; a gated step then waits (`awaiting`) for the human's /approve.
 finish, advance, next, revise and reject print the human's Next block (state, command to run, what /approve starts); next changes nothing.
-advance: moves on once the awaiting step is approved (approvals.json is written only by the hook).
+advance: moves on once the awaiting step is approved (approvals.json is written only by the hook), or once the
+current loop step has `done` recorded between rounds.
 doctor: one line per problem on a card (every active card if none given), each naming its fix; exits 1 if any
 is left. Its only write is relinking worktrees whose paths moved (git worktree repair, idempotent).
 A step is {"id", "gate": none|approve|approve+check, "persona"?, "voice"?, "writes_code"?, "loop"?}.
@@ -304,8 +305,10 @@ def _block(card_dir, state):
         ids = _ids(state)
         needed = "merge the draft PR (yours)" if "pr" in ids else "nothing; the PR's author merges" if {"reply", "review-comments"} & set(ids) else "nothing"
         return f"Next\n{where}{_row('Run:', 'none')}{_row('Needed:', needed)}".rstrip("\n")
+    looping = cur in _ids(state) and state["steps"][_ids(state).index(cur)].get("loop")
+    finish_row = _row("Finish:", f"/approve {cid} done -> ends the loop") if looping else ""
     return (f"Next\n{where}{_row('Run:', f'none (continuing with {cur})')}{_last_auto(card_dir, cur)}"
-            f"{_previous(card_dir, cur)}").rstrip("\n")
+            f"{_previous(card_dir, cur)}{finish_row}").rstrip("\n")
 
 
 def _previous(card_dir, step):
@@ -322,6 +325,10 @@ def _previous(card_dir, step):
 def advance(card_dir):
     s = load(card_dir)
     aw = s.get("awaiting")
+    if not aw:  # `/approve <card> done` between rounds records `done` for the current loop step
+        cur = s["current"]
+        if cur in _ids(s) and _approvals(card_dir).get(cur) == "done" and s["steps"][_ids(s).index(cur)].get("loop"):
+            aw = cur
     if not aw:
         raise ValueError("no step is awaiting approval")
     approved = _approvals(card_dir).get(aw)

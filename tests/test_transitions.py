@@ -227,10 +227,28 @@ class TransitionTest(unittest.TestCase):
         self.assertEqual((s["current"], s["awaiting"]), ("review", None))
         self.assertEqual(desk._approvals(card), {"rounds": "done"})
 
+    def test_loop_done_recorded_between_rounds_advances(self):
+        card = self.loop_card()
+        desk.finish(card)
+        self.approve_loop(card, True)
+        self.assertEqual(desk.advance(card)["current"], "rounds")  # between rounds: nothing is awaiting
+        self.approve_loop(card, "done")  # what `/approve <card> done` records with `awaiting` empty
+        s = desk.advance(card)
+        self.assertEqual((s["current"], s["awaiting"]), ("review", None))
+
     def test_next_block_loop_names_done(self):
         card = self.loop_card()
         out = desk.next_block(card, desk.finish(card))
         self.assertIn("/approve LOOP-1 done", out)
+
+    def test_next_block_between_rounds_names_done_on_a_loop_step_only(self):
+        card = self.loop_card()
+        desk.finish(card)
+        self.approve_loop(card, True)
+        out = desk.next_block(card, desk.advance(card))
+        self.assertIn("continuing with rounds", out)
+        self.assertIn("Finish:    /approve LOOP-1 done -> ends the loop", out)
+        self.assertNotIn("Finish:", desk.next_block(self.card, desk.load(self.card)))  # a non-looping step does not offer it
 
     def cli(self, *args):
         return subprocess.run([sys.executable, os.path.join(os.path.dirname(desk.__file__), "desk.py"), *args],

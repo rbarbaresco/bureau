@@ -3,6 +3,7 @@
 
 The agent never sees this as a tool call, so it cannot approve its own gate.
 Marks the card's `awaiting` step as approved in approvals.json: `true`, or `"done"` when `done` ends a looping step.
+`done` also ends a looping step that is current between rounds, with `awaiting` empty.
 """
 import glob
 import json
@@ -37,7 +38,10 @@ def main():
         if state.get("awaiting"):
             waiting.append(f"{os.path.basename(card)} ({state['awaiting']})")
         # a bare /approve means this session's card; an explicit id is the human's word
-        if state.get("awaiting") and (os.path.basename(card) == want if want else sessions.status(card, ev.get("session_id")) == "mine"):
+        mine = os.path.basename(card) == want if want else sessions.status(card, ev.get("session_id")) == "mine"
+        looping = any(s.get("id") == state.get("current") and s.get("loop") for s in state.get("steps", []))
+        # `done` also ends a loop step that is current between rounds, with `awaiting` empty
+        if mine and (state.get("awaiting") or (end and looping)):
             cards.append((card, state))
     if len(cards) != 1:
         block(f"/approve needs exactly one awaiting card owned by this session; found {len(cards)}. "
@@ -49,7 +53,7 @@ def main():
             approved = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         approved = {}
-    step = state["awaiting"]
+    step = state.get("awaiting") or state["current"]
     loop = any(s.get("id") == step and s.get("loop") for s in state.get("steps", []))
     # `done` on a non-looping step is ignored: a plain approval
     approved[step] = "done" if loop and end else True

@@ -405,6 +405,26 @@ class GateTest(unittest.TestCase):
             with open(os.path.join(card, "approvals.json")) as f:
                 self.assertEqual(json.load(f)["rounds"], value, prompt)
 
+    def test_approve_done_ends_a_current_loop_step_between_rounds(self):
+        desk = os.path.join(self.tmp, "desk")
+        card = os.path.join(desk, "TEST-APPROVE")
+        # between rounds: the loop step is current and nothing is awaiting
+        write(os.path.join(card, "state.json"), json.dumps(
+            {"current": "rounds", "steps": [{"id": "rounds", "gate": "approve", "loop": True}]}))
+        env = {**os.environ, "BUREAU_DESK": desk}
+        sessions.append(card, "claim", "s1", os.getpid())
+        run = lambda prompt: subprocess.run([sys.executable, APPROVE], input=json.dumps({"prompt": prompt, "session_id": "s1"}),
+                                            capture_output=True, text=True, env=env).stdout
+        for prompt in ("/approve", "/approve TEST-APPROVE"):  # a plain /approve still needs `awaiting`
+            self.assertIn("found 0", run(prompt), prompt)
+            self.assertFalse(os.path.exists(os.path.join(card, "approvals.json")), prompt)
+        for prompt in ("/approve done", "/approve TEST-APPROVE done", "/approve done TEST-APPROVE"):
+            out = run(prompt)
+            self.assertIn("loop ended", out, prompt)
+            self.assertIn("card=TEST-APPROVE", out.split())
+            with open(os.path.join(card, "approvals.json")) as f:
+                self.assertEqual(json.load(f), {"rounds": "done"}, prompt)
+
     def test_ungated_docs_step_edits_only_after_build_approved(self):
         steps = STEPS + [{"id": "docs", "gate": "none", "writes_code": True}]
         self.state({"current": "docs", "steps": steps})
