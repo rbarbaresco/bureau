@@ -26,6 +26,13 @@ When the shell may be in a card worktree (after a code step), run `desk.py`, `pr
 
 Before sizing, check the card against the repo as it is now: read the code it points at, `git log` for the area,
 and open or linked PRs/issues. Also run `python3 scripts/backlog.py` (Bureau's own open issues, short versions only).
+
+A repo the card needs that `repos.yaml` does not list may already be cloned beside the registered ones: check the parent
+folders of the paths already listed there. If exactly one `<parent>/<name>` is a git work tree (`git -C <dir> rev-parse
+--is-inside-work-tree`), append it to `repos.yaml` under `repos:` — a `<name>:` entry with just its `path:`, no `test:`
+(`base` keeps its default) — and say so in the overview, or in the reply when the need only appears later in the run loop.
+With none or several matches, or no `repos.yaml`, ask the human, as before: never guess a path.
+
 Then, at most ten lines: **Context** (one plain sentence from `card.md` saying what the
 card is about and why it was raised, for a reader who hasn't seen the card); **Validity** (`valid`, `real bug`,
 `already fixed`, `stale or partly wrong` (claims don't match the code), `duplicate`, `nitpick` or `unverifiable`, with
