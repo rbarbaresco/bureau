@@ -24,6 +24,10 @@ When the shell may be in a card worktree (after a code step), run `desk.py`, `pr
 
 ## 2. Overview (for the human to read)
 
+Before reading a registered repo's code, load its rules — a worktree if one exists, else
+`python3 hooks/rules.py desk/<card-id> <repo>` on the registered clone — and follow them; say in the
+overview when a rule bears on what is asked.
+
 Before sizing, check the card against the repo as it is now: read the code it points at, `git log` for the area,
 and open or linked PRs/issues. Also run `python3 scripts/backlog.py` (Bureau's own open issues, short versions only).
 
@@ -66,8 +70,11 @@ For the current step in `state.json`:
 1. Read the step's section in `desk/<card-id>/workflow.md` and its persona in `personas/<persona>.md` (or `desk/<card-id>/personas/`).
    A step with `voice: operator` also reads `voice.md` at the Bureau root, if it exists, and drafts the text other people will read
    in that voice: the persona decides what to say, the voice how it sounds, inside the repo's own template. A subagent that drafts gets it in its prompt.
-2. Do the work as that persona. `read-only` personas run as a read-only subagent (their prompt has the persona, `card.md`,
-   the prior artifacts, and the repo rules output). `writer` personas work in this session.
+2. Do the work as that persona. When the step reads a registered repo's code, load its rules first — a worktree if one
+   exists, else `python3 hooks/rules.py desk/<card-id> <repo>` on the registered clone — and follow them, including a
+   loaded rule's pointer to a doc that governs the area being read or planned. `read-only` personas run as a read-only
+   subagent (their prompt has the persona, `card.md`, the prior artifacts, and the repo rules output). `writer` personas
+   work in this session.
    A `project` card (parent): its `run` step spawns child cards and runs each ready child's current step as a background subagent
    (one per child step), as this loop does for a normal card; a child's gate is approved by the human with `/approve <child-id>`.
 3. A step that writes code: create the worktree with `python3 scripts/worktree.py desk/<card-id> <repo>` (repo is a name in
