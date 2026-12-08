@@ -18,7 +18,7 @@ import worktree
 BUREAU = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WT = re.compile(r"^(?P<card>.*?/desk/.+?)/worktrees/(?P<repo>[^/]+)(?:/|$)")
 NAMES = ("AGENTS.md", "CLAUDE.md")
-IMPORT = re.compile(r"(?:^|\s)@([~/.\w-][^\s]*)")
+IMPORT = re.compile(r"(?:^|\s)@([~./\w-][^\s]*)")
 
 
 def clone_of(wt):
