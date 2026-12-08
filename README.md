@@ -236,7 +236,7 @@ Instructions in `AGENTS.md` are a request. Hooks turn the three most important o
 - the `AGENTS.md` and `CLAUDE.md` of the original clone's parent folders, which a worktree under `desk/` would otherwise lose (for example a team-wide rules file one level above the clone);
 - the repo's own `AGENTS.md` and `CLAUDE.md`, with their `@imports`.
 
-If any of those files change, the hash no longer matches and the rules must be loaded again. Subagents run through the same hook.
+If any of those files change, the hash no longer matches and the rules must be loaded again. Subagents run through the same hook. The loader also takes the card folder and repo name (`python3 hooks/rules.py desk/<card> <repo>`): with no worktree yet it reads the registered clone, so the read-only steps that read, research or plan against the repo load its rules first, and a loaded rule's pointer to a doc is followed when it governs the area being read or planned.
 
 **3. One session per card.** The same hook (`hooks/gate.py`) denies any edit or non-read-only Bash command on a card that another live session owns, or that has no live owner (run `/work <id>` to take over). `desk.py list` and `desk.py next` count as read-only, alone or in a chain of read-only commands without a `cd` (after a `cd`, a relative `scripts/desk.py` may be another file). The one `cd` the gate follows is a single leading `cd <absolute path> &&` before one Bureau script call. See *Card ownership* above.
 
@@ -352,7 +352,7 @@ A child is merged when `gh pr view` says so for the PR link in its `pr.md`; the 
 | `.claude/skills/setup-bureau` | `/setup-bureau`: shows the questionnaire the hook printed |
 | `.claude/settings.json` | Registers the five hooks |
 | `hooks/gate.py` | Denies code writes until the gate, the rules and card ownership are satisfied |
-| `hooks/rules.py` | Collects and acknowledges the repo's instruction files |
+| `hooks/rules.py` | Collects and acknowledges the repo's instruction files, from the worktree or the registered clone |
 | `hooks/approve.py` | Records `/approve` from your own prompt |
 | `hooks/setup.py` | Prints the `/setup-bureau` questionnaire and saves your answers to `bureau.json` |
 | `hooks/owner.py` | Claims a card for the session that runs `/work <id>`, or blocks it if another live session holds it |

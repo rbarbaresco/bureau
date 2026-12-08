@@ -5,10 +5,12 @@ Start with `/work`. State lives in `desk/<card-id>/`; reusable parts live in `wo
 
 ## Rules for every step
 
-- **Read the target repo's rules before touching its code.** Run
-  `python3 hooks/rules.py desk/<card-id>/worktrees/<repo>` and follow what it prints (repo
-  instruction files, their parent folders' files, and these base rules). The gate hook denies
-  code edits until you have; it also denies them after any of those files change.
+- **Read the target repo's rules before reading or touching its code.** Run
+  `python3 hooks/rules.py desk/<card-id>/worktrees/<repo>`, or, before a worktree exists,
+  `python3 hooks/rules.py desk/<card-id> <repo>` (rules from the registered clone), and follow what it
+  prints (repo instruction files, their parent folders' files, and these base rules), including a rule's
+  pointer to a doc that governs the area. The gate hook denies code edits until the worktree's rules are
+  loaded; it also denies them after any of those files change.
 - **Never edit the Bureau checkout itself.** A session that will change code starts with `/work` and works
   only in that card's worktree (`desk/<card-id>/worktrees/<repo>`). Two sessions in the root share one working tree.
   The gate hook does not enforce this outside worktrees; it is on you.

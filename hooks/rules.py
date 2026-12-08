@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Resolve and acknowledge the instruction files that apply to a desk worktree.
+"""Resolve and acknowledge the instruction files that apply to a card's repo.
 
 Usage: rules.py <desk/.../worktrees/<repo>>
+       rules.py <desk/<card-id>> <repo>    # before the worktree exists: rules from the registered clone
 Prints every applicable rule file, then records a digest in <card>/ack.json.
 gate.py denies code writes in the worktree until that digest is current.
 """
@@ -10,6 +11,9 @@ import json
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+import worktree
 
 BUREAU = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WT = re.compile(r"^(?P<card>.*?/desk/.+?)/worktrees/(?P<repo>[^/]+)(?:/|$)")
@@ -64,26 +68,53 @@ def digest(wt):
     return h.hexdigest()
 
 
-def main(wt):
-    wt = os.path.abspath(wt)
-    m = WT.match(wt + "/")
-    if not m:
-        sys.exit(f"not a desk worktree: {wt}")
-    files = collect(wt)
+def target_of(card, repo):
+    """Where a repo's rules live for this card: its worktree if it exists, else the registered clone."""
+    wt = os.path.join(card, "worktrees", repo)
+    if os.path.isdir(wt):
+        return wt
+    try:
+        repos = worktree.read_repos(os.environ.get("BUREAU_REPOS", os.path.join(BUREAU, "repos.yaml")))
+    except FileNotFoundError as e:
+        sys.exit(str(e))
+    if repo not in repos:
+        sys.exit(f"unknown repo '{repo}'; known: {', '.join(repos) or 'none'}")
+    clone = repos[repo].get("path")
+    if not clone or not os.path.isdir(clone):
+        sys.exit(f"repo '{repo}' has no clone at {clone or 'an unset path'}; fix repos.yaml")
+    return clone
+
+
+def main(argv):
+    if len(argv) == 1:
+        target = os.path.abspath(argv[0])
+        m = WT.match(target + "/")
+        if not m:
+            sys.exit(f"not a desk worktree: {argv[0]}")
+        card, repo = m["card"], m["repo"]
+    else:
+        card = os.path.abspath(argv[0])
+        if not os.path.isdir(card):
+            sys.exit(f"no card folder: {card}")
+        repo = argv[1]
+        target = target_of(card, repo)
+    files = collect(target)
     for path in files:
         with open(path, errors="replace") as f:
             print(f"===== {path} =====\n{f.read()}\n")
-    ack_path = os.path.join(m["card"], "ack.json")
+    ack_path = os.path.join(card, "ack.json")
     try:
         with open(ack_path) as f:
             ack = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         ack = {}
-    ack[m["repo"]] = digest(wt)
+    ack[repo] = digest(target)
     with open(ack_path, "w") as f:
         json.dump(ack, f, indent=2)
-    print(f"===== {len(files)} rule files loaded; ack recorded for {m['repo']} =====")
+    print(f"===== {len(files)} rule files loaded; ack recorded for {repo} =====")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if len(sys.argv) not in (2, 3):
+        sys.exit(__doc__)
+    main(sys.argv[1:])
