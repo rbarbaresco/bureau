@@ -360,7 +360,7 @@ A child is merged when `gh pr view` says so for the PR link in its `pr.md`; the 
 | `hooks/sessions.py` | Helper for the three above: reads and writes `sessions.jsonl` |
 | `scripts/desk.py` | Card state and transitions: `init finish advance revise reject add skip list doctor` |
 | `scripts/workflow.py` | Parses workflows: `list steps show start` |
-| `scripts/worktree.py` | Creates a card's worktree from `repos.yaml`; `--branch <name>` checks out an existing remote branch (a PR's head) |
+| `scripts/worktree.py` | Creates a card's worktree from `repos.yaml`; `--branch <name>` checks out an existing remote branch (a PR's head), or, if another worktree has it checked out, `bureau/<card-id>` from it |
 | `scripts/reply.py` | For `pr-review`: pushes the card's commits to the PR's head branch (no force; skipped with no worktree) and posts the replies in `reply.json`; never resolves threads |
 | `scripts/post_review.py` | For `peer-review`: checks the PR head is unchanged, posts `review-comments.json` as one GitHub review; never pushes, never resolves threads |
 | `scripts/pr.py` | Pushes the branch, opens the draft PR from `pr.md`, appends the link to it |

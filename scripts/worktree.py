@@ -5,6 +5,8 @@ Usage: worktree.py <card-dir> <repo-name> [--repos repos.yaml] [--branch name]
 Creates <card-dir>/worktrees/<repo-name> on branch bureau/<card-id>, from a freshly fetched origin/<base>
 (local <base> if the fetch fails); the clone's local <base> is fast-forwarded when that is safe.
 With --branch <name> it checks out the existing remote branch <name> instead (a PR's head), tracking origin.
+If <name> is checked out in another worktree, the card gets bureau/<card-id> from origin/<name> with no upstream
+(reply.py pushes it to the PR's head), unless the local <name> has unpushed commits.
 """
 import os
 import re
@@ -53,6 +55,12 @@ def fresh_base(clone, base):
     return remote
 
 
+def checked_out_elsewhere(clone, branch):
+    out = subprocess.run(["git", "-C", clone, "worktree", "list", "--porcelain"],
+                         check=True, capture_output=True, text=True).stdout
+    return f"branch refs/heads/{branch}" in out.splitlines()
+
+
 def add(card_dir, name, repos_file, branch=None):
     try:
         repos = read_repos(repos_file)
@@ -62,12 +70,21 @@ def add(card_dir, name, repos_file, branch=None):
         sys.exit(f"unknown repo '{name}'; known: {', '.join(repos) or 'none'}")
     clone, base = repos[name]["path"], repos[name].get("base", "main")
     wt = os.path.join(os.path.abspath(card_dir), "worktrees", name)
-    track = []
+    track, card_branch = [], "bureau/" + os.path.basename(os.path.abspath(card_dir))
     if branch:
         base, track = "origin/" + branch, ["--track"]
         subprocess.run(["git", "-C", clone, "fetch", "origin", branch], check=True)
+        if checked_out_elsewhere(clone, branch):  # git allows a branch in one worktree only
+            git = lambda *a: subprocess.run(["git", "-C", clone, *a], capture_output=True, text=True).stdout.strip()
+            remote = "refs/remotes/origin/" + branch
+            if git("rev-list", "--count", f"{remote}..refs/heads/{branch}") != "0":
+                sys.exit(f"local {branch} has commits not on origin/{branch}: push them from the worktree that has "
+                         f"{branch} checked out, then rerun.")
+            print(f"{branch} is checked out in another worktree; the card works on {card_branch} from "
+                  f"origin/{branch} and pushes to {branch}", file=sys.stderr)
+            base, track, branch = remote, ["--no-track"], card_branch
     else:
-        branch = "bureau/" + os.path.basename(os.path.abspath(card_dir))
+        branch = card_branch
     exists = subprocess.run(["git", "-C", clone, "rev-parse", "--verify", "-q", branch],
                             capture_output=True).returncode == 0
     if not track and not exists:

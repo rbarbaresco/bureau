@@ -46,6 +46,42 @@ class WorktreeTest(unittest.TestCase):
         self.assertEqual(out("rev-parse", "--abbrev-ref", "@{u}"), "origin/feat/x")
         self.assertNotIn("bureau/pr-7", out("branch"))
 
+    def pr_branch_checked_out_elsewhere(self):
+        """A clone whose feat/x is pushed and checked out in another worktree; returns (tmp, clone, repos, other)."""
+        tmp = tempfile.mkdtemp()
+        origin, clone, other = (os.path.join(tmp, n) for n in ("origin.git", "clone", "other"))
+        g = lambda *a: subprocess.run(["git", "-C", clone, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True)
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", clone], check=True)
+        g("remote", "add", "origin", origin)
+        g("commit", "-q", "--allow-empty", "-m", "init")
+        g("push", "-q", "origin", "main:feat/x")
+        g("fetch", "-q", "origin")
+        g("worktree", "add", "-q", "--track", "-b", "feat/x", other, "origin/feat/x")
+        repos = os.path.join(tmp, "repos.yaml")
+        with open(repos, "w") as f:
+            f.write(f"repos:\n  clone:\n    path: {clone}\n    base: main\n")
+        return tmp, clone, repos, other
+
+    def test_branch_checked_out_elsewhere_gets_a_card_branch_from_the_remote(self):
+        tmp, clone, repos, other = self.pr_branch_checked_out_elsewhere()
+        wt = worktree.add(os.path.join(tmp, "desk", "pr-7"), "clone", repos, branch="feat/x")
+        out = lambda *a: subprocess.run(["git", "-C", wt, *a], capture_output=True, text=True)
+        self.assertEqual(out("rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "bureau/pr-7")
+        self.assertEqual(self.rev(wt, "HEAD"), self.rev(clone, "origin/feat/x"))
+        self.assertNotEqual(out("rev-parse", "--abbrev-ref", "@{u}").returncode, 0)  # reply.py pushes HEAD:feat/x
+        self.assertEqual(subprocess.run(["git", "-C", other, "rev-parse", "--abbrev-ref", "HEAD"],
+                                        capture_output=True, text=True).stdout.strip(), "feat/x")
+
+    def test_branch_checked_out_elsewhere_with_unpushed_commits_is_refused(self):
+        tmp, clone, repos, other = self.pr_branch_checked_out_elsewhere()
+        subprocess.run(["git", "-C", other, "-c", "user.name=t", "-c", "user.email=t@t",
+                        "commit", "-q", "--allow-empty", "-m", "local"], check=True)
+        with self.assertRaises(SystemExit) as e:
+            worktree.add(os.path.join(tmp, "desk", "pr-7"), "clone", repos, branch="feat/x")
+        self.assertIn("not on origin/feat/x", str(e.exception.code))
+        self.assertFalse(os.path.exists(os.path.join(tmp, "desk", "pr-7")))
+
     def stale_clone(self):
         """A clone whose checked-out main is one commit behind origin/main; returns (tmp, clone, repos, origin tip)."""
         tmp = tempfile.mkdtemp()
